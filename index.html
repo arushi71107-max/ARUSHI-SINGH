@@ -58,6 +58,9 @@
     .hero-actions { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
     .btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 14px 23px; border-radius: 3px; background: var(--brown); color: white; border: 1px solid var(--brown); font-size: .88rem; font-weight: 600; transition: transform .25s ease, background .25s ease, box-shadow .25s ease; cursor: pointer; }
     .btn:hover { transform: translateY(-3px); background: var(--rose); border-color: var(--rose); box-shadow: 0 10px 22px rgba(118,89,79,.18); }
+    .btn:disabled { opacity: .78; cursor: wait; transform: none; box-shadow: none; }
+    .btn-spinner { width: 15px; height: 15px; border: 2px solid rgba(255,255,255,.38); border-top-color: #fff; border-radius: 50%; animation: btnSpin .7s linear infinite; display: inline-block; flex-shrink: 0; }
+    @keyframes btnSpin { to { transform: rotate(360deg); } }
     .text-link { color: var(--brown); font-size: .88rem; border-bottom: 1px solid var(--pink); padding-bottom: 3px; }
     .hero-visual { position: relative; max-width: 430px; width: 100%; justify-self: center; }
     .photo-frame { position: relative; z-index: 1; aspect-ratio: 4 / 5; background: var(--blush); padding: 13px; border-radius: 48% 48% 5px 5px; box-shadow: var(--shadow); transform: rotate(2deg); }
@@ -295,11 +298,45 @@
       revealItems.forEach(item => item.classList.add('visible'));
     }
 
-    // Demonstration only: validate the form and explain that no message is sent.
-    document.getElementById('contactForm').addEventListener('submit', event => {
+    // Submit contact form to the backend intermediary (/api/contact) which saves to Firebase Firestore.
+    const contactForm = document.getElementById('contactForm');
+    const submitBtn = contactForm.querySelector('button[type="submit"]');
+    const formStatus = document.getElementById('formStatus');
+    const defaultBtnHtml = submitBtn.innerHTML;
+
+    contactForm.addEventListener('submit', async event => {
       event.preventDefault();
-      document.getElementById('formStatus').textContent = 'Thanks for reaching out! This demo form is not connected to a message service yet.';
-      event.target.reset();
+      const formData = new FormData(contactForm);
+      const payload = {
+        name: String(formData.get('name') || '').trim(),
+        email: String(formData.get('email') || '').trim(),
+        subject: String(formData.get('subject') || '').trim(),
+        message: String(formData.get('message') || '').trim(),
+      };
+
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span><span>Sending Message...</span>';
+      formStatus.textContent = 'Processing your message...';
+
+      try {
+        const response = await fetch('/api/contact', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.ok) {
+          throw new Error(result.error || 'Failed to submit message.');
+        }
+
+        formStatus.textContent = `Thank you, ${payload.name}! Your message regarding "${payload.subject}" (${payload.email}) has been successfully processed and saved.`;
+        contactForm.reset();
+      } catch (error) {
+        formStatus.textContent = error instanceof Error ? error.message : 'Something went wrong while sending your message. Please try again.';
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = defaultBtnHtml;
+      }
     });
 
     // Keep the copyright year current.
